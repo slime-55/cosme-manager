@@ -948,30 +948,38 @@ button:hover {
   }
 }
 
-.collection-switch {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.sample-notice {
   margin-top: 16px;
-  flex-wrap: wrap;
-}
-.collection-switch div {
-  display: inline-flex;
-  border: 1px solid #e6dce0;
-  border-radius: 10px;
-  background: white;
-  padding: 2px;
-}
-.collection-switch button {
-  padding: 6px 16px;
-  border-radius: 8px;
-  font-size: 12px;
-}
-.collection-switch button[aria-pressed="true"] {
+  padding: 10px 14px;
+  border-radius: 9px;
   background: var(--theme-soft);
-  font-weight: 650;
+  font-size: 12px;
+  color: #554950;
 }
-.collection-switch p,
+.empty-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.empty-actions button {
+  margin: 0;
+  text-decoration: none;
+  min-height: 44px;
+}
+.sample-action {
+  min-height: 44px;
+  border: 1px solid var(--theme-primary);
+  background: white;
+  color: var(--theme-primary-dark);
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+.collection-head + .cards + .empty {
+  margin-top: 16px;
+}
 .expiry-box p {
   font-size: 12px;
   color: #695b62;
@@ -1064,12 +1072,6 @@ button:hover {
     min-width: 0;
     min-height: 44px;
   }
-  .collection-switch {
-    gap: 5px;
-  }
-  .collection-switch button {
-    min-height: 40px;
-  }
   .editor .field {
     font-size: 16px;
     min-width: 0;
@@ -1080,9 +1082,6 @@ button:hover {
   }
   .hero {
     min-height: 137px;
-  }
-  .collection-switch p {
-    font-size: 11px;
   }
   .nav nav button,
   .nav .primary {

@@ -38,7 +38,13 @@ export function Settings({
   setTheme,
   categoryDays,
   onSaveCategoryDays,
+  demo,
+  onChangeSample,
+  ready,
 }: {
+  ready: boolean;
+  demo: boolean;
+  onChangeSample: () => void;
   theme: ThemeName;
   setTheme: (theme: ThemeName) => void;
   categoryDays: Record<Category, number>;
@@ -57,6 +63,21 @@ export function Settings({
           アプリの見た目とカテゴリごとの使用期限を調整できます。
         </p>
       </div>
+      <section className="mb-6 rounded-[22px] border border-line bg-white p-6">
+        <h2 className="mb-1 text-lg font-bold text-ink">サンプルデータ</h2>
+        <p className="mb-3 text-xs text-muted">
+          {demo
+            ? "サンプルを表示中です。終了すると手持ちの一覧に戻ります。"
+            : "架空の商品を使って、一覧や期限の絞り込みを試せます。"}
+        </p>
+        <button
+          className="sample-action"
+          disabled={!ready}
+          onClick={onChangeSample}
+        >
+          {demo ? "サンプルデータを終了" : "サンプルデータで試してみる"}
+        </button>
+      </section>
       <section className="mb-6 rounded-[22px] border border-line bg-white p-6">
         <h2 className="mb-1 text-lg font-bold text-ink">テーマカラー</h2>
         <p className="mb-5 text-xs text-muted">

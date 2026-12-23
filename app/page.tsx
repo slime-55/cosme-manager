@@ -37,6 +37,7 @@ import { Editor, type FormData } from "./editor";
 import { Settings, THEMES, type ThemeName } from "./settings";
 
 const storage = "cosme-note:cosmetics";
+const sampleKey = "cosme-note:sample-preview";
 const themeKey = "cosme-note:theme";
 const daysKey = "cosme-note:category-days";
 const defaults = Object.fromEntries(
@@ -206,7 +207,7 @@ export default function Home() {
       const data = raw ? JSON.parse(raw) : [];
       if (!Array.isArray(data)) throw new Error();
       setItems(data);
-      setDemo(raw === null);
+      setDemo(sessionStorage.getItem(sampleKey) === "active");
       const t = localStorage.getItem(themeKey) as ThemeName;
       if (t && t in THEMES) setTheme(t);
       setDays({
@@ -262,7 +263,7 @@ export default function Home() {
           ];
     if (!persist(next)) return false;
     setEditing(undefined);
-    setDemo(false);
+    if (demo) changeSample(false);
     setView("collection");
     select("all");
     setToast(
@@ -271,6 +272,13 @@ export default function Home() {
         : "手持ちのコスメに登録しました。",
     );
     return true;
+  }
+  function changeSample(active: boolean) {
+    if (active) sessionStorage.setItem(sampleKey, "active");
+    else sessionStorage.removeItem(sampleKey);
+    setDemo(active);
+    select("all");
+    setView("collection");
   }
   function select(f: Filter) {
     setFilter(f);
@@ -352,6 +360,9 @@ export default function Home() {
       )}
       {view === "settings" ? (
         <Settings
+          demo={demo}
+          onChangeSample={() => changeSample(!demo)}
+          ready={ready}
           theme={theme}
           categoryDays={categoryDays}
           setTheme={(t) => {
@@ -407,28 +418,12 @@ export default function Home() {
               <Artwork category="チーク" />
             </div>
           </section>
-          <div className="collection-switch">
-            <div role="group" aria-label="表示するコレクション">
-              {[
-                [false, "手持ち"],
-                [true, "デモ"],
-              ].map(([flag, label]) => (
-                <button
-                  key={String(label)}
-                  aria-pressed={demo === flag}
-                  onClick={() => {
-                    setDemo(flag === true);
-                    select("all");
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {demo && (
-              <p>架空の商品を使ったデモです。日付は本日を基準に表示します。</p>
-            )}
-          </div>
+          {demo && (
+            <p className="sample-notice">
+              <strong>サンプルデータを表示中</strong>
+              　架空の5点で使い方を試せます。設定から終了できます。
+            </p>
+          )}
           <section className="stats" aria-label="コスメの状態で絞り込み">
             {stats.map(({ key, title, icon: Icon }) => (
               <button
@@ -463,61 +458,65 @@ export default function Home() {
                 <Layers3 size={21} />
                 {filter === "all"
                   ? "コスメ一覧"
-                  : stats.find((s) => s.key === filter)?.title + "のコスメ"}
+                  : filter === "soon"
+                    ? "期限が近いコスメ"
+                    : stats.find((s) => s.key === filter)?.title + "のコスメ"}
               </h2>
               <span aria-live="polite">{list.length} アイテム</span>
             </div>
-            <div className="tools">
-              <label className="search">
-                <Search size={17} />
-                <input
-                  aria-label="商品名・ブランド名で検索"
-                  placeholder="商品名・ブランド名で検索"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-              <label className="select">
-                <SlidersHorizontal />
-                <select
-                  aria-label="カテゴリ"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                >
-                  <option value="すべて">全カテゴリ</option>
-                  {CATEGORIES.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-                <ChevronDown />
-              </label>
-              <label className="select">
-                <Layers3 />
-                <select
-                  aria-label="使用状態"
-                  value={stateFilter}
-                  onChange={(e) => setStateFilter(e.target.value)}
-                >
-                  <option value="すべて">全ステータス</option>
-                  {STATES.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-                <ChevronDown />
-              </label>
-              <label className="select">
-                <ArrowDownUp />
-                <select
-                  aria-label="並び順"
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value)}
-                >
-                  <option>期限が近い順</option>
-                  <option>登録が新しい順</option>
-                </select>
-                <ChevronDown />
-              </label>
-            </div>
+            {items.length > 0 && (
+              <div className="tools">
+                <label className="search">
+                  <Search size={17} />
+                  <input
+                    aria-label="商品名・ブランド名で検索"
+                    placeholder="商品名・ブランド名で検索"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <label className="select">
+                  <SlidersHorizontal />
+                  <select
+                    aria-label="カテゴリ"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    <option value="すべて">全カテゴリ</option>
+                    {CATEGORIES.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                  <ChevronDown />
+                </label>
+                <label className="select">
+                  <Layers3 />
+                  <select
+                    aria-label="使用状態"
+                    value={stateFilter}
+                    onChange={(e) => setStateFilter(e.target.value)}
+                  >
+                    <option value="すべて">全ステータス</option>
+                    {STATES.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                  <ChevronDown />
+                </label>
+                <label className="select">
+                  <ArrowDownUp />
+                  <select
+                    aria-label="並び順"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                  >
+                    <option>期限が近い順</option>
+                    <option>登録が新しい順</option>
+                  </select>
+                  <ChevronDown />
+                </label>
+              </div>
+            )}
             <div className="cards">
               {list.map((i) => (
                 <Card
@@ -537,13 +536,26 @@ export default function Home() {
                     ? "条件に合うコスメがありません。検索語や絞り込み条件を変更してください。"
                     : "手持ちのコスメはまだありません。最初の1点を記録しましょう。"}
                 </p>
-                <button
-                  onClick={() =>
-                    items.length ? select("all") : setEditing(null)
-                  }
-                >
-                  {items.length ? "検索・絞り込みを解除" : "コスメを登録"}
-                </button>
+                {items.length ? (
+                  <button onClick={() => select("all")}>
+                    検索・絞り込みを解除
+                  </button>
+                ) : (
+                  <div className="empty-actions">
+                    <button
+                      className="primary"
+                      onClick={() => setEditing(null)}
+                    >
+                      コスメを登録
+                    </button>
+                    <button
+                      className="sample-action"
+                      onClick={() => changeSample(true)}
+                    >
+                      サンプルデータで試してみる
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -560,12 +572,13 @@ export default function Home() {
           remove={() => {
             if (
               editing &&
+              !demo &&
               window.confirm(
                 "「" +
                   editing.name +
                   "」を削除しますか？この操作は取り消せません。",
               ) &&
-              persist(items.filter((i) => i.id !== editing.id))
+              persist(owned.filter((i) => i.id !== editing.id))
             ) {
               setEditing(undefined);
               setToast("コスメを削除しました。");
