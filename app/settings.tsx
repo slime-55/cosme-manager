@@ -67,6 +67,7 @@ export function Settings({
             <button
               key={name}
               type="button"
+              aria-pressed={theme === name}
               onClick={() => setTheme(name)}
               className={`flex items-center gap-2 rounded-[14px] border px-3 py-3 text-xs transition hover:-translate-y-0.5 ${theme === name ? "border-[var(--theme-primary-dark)] ring-2 ring-[var(--theme-soft)]" : "border-line"}`}
             >
@@ -84,7 +85,18 @@ export function Settings({
           カテゴリごとの使用期限
         </h2>
         <p className="mb-5 text-xs text-muted">
-          開封日から何日後を期限にするか設定できます。保存すると、そのカテゴリの登録済みコスメにも反映されます。
+          日数はアプリ独自の管理用初期値です。保存すると、手持ちのコスメのうち、開封日を登録して自動算出を選んだ商品に反映されます。商品ごとの手動設定は保持されます。
+          <br />
+          メーカーが指定する使用期限や開封後使用期間を優先してください。表示期限は管理上の目安で、安全性を保証するものではありません。
+          <br />
+          <a
+            className="underline"
+            href="https://faq.wp.shiseido.co.jp/faq/show/199?site_domain=support"
+            target="_blank"
+            rel="noreferrer"
+          >
+            保管と開封後の取り扱いの参考：資生堂「化粧品には使用期限が書いてありません。」
+          </a>
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           {CATEGORIES.map((category) => (
@@ -95,6 +107,7 @@ export function Settings({
               <span className="text-xs font-semibold text-ink">{category}</span>
               <div className="flex items-center gap-2">
                 <input
+                  aria-label={category + "の管理日数"}
                   type="number"
                   min="0"
                   value={draft[category]}

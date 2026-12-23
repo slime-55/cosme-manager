@@ -24,8 +24,14 @@ import {
   EXPIRATION_MONTHS,
   localDate,
 } from "../lib/expiration";
-import { mockCosmetics } from "../lib/mock-data";
-import { CATEGORIES, type Category, type Cosmetic } from "../lib/types";
+import { demoCollection, productPhoto } from "../lib/mock-data";
+import {
+  CATEGORIES,
+  stateOf,
+  STATES,
+  type Category,
+  type Cosmetic,
+} from "../lib/types";
 import { Artwork } from "./artwork";
 import { Editor, type FormData } from "./editor";
 import { Settings, THEMES, type ThemeName } from "./settings";
@@ -44,22 +50,12 @@ const stats = [
 ] as const;
 type Filter = (typeof stats)[number]["key"];
 function status(item: Cosmetic, today: string) {
-  if (item.finished) return "finished";
+  const state = stateOf(item);
+  if (state === "使い切り") return "finished";
+  if (state === "処分済み") return "discarded";
+  if (!item.expirationDate) return state === "未開封" ? "unopened" : "unset";
   const days = daysUntil(item.expirationDate, today);
   return days < 0 ? "expired" : days <= 14 ? "soon" : "safe";
-}
-function seed(today: string) {
-  return mockCosmetics.map((item, i) => {
-    const expirationDate = addDays(today, [85, 9, 192, -4][i]);
-    const openedDate = addDays(expirationDate, -defaults[item.category]);
-    return {
-      ...item,
-      expirationDate,
-      openedDate,
-      purchaseDate: addDays(openedDate, -5),
-      createdAt: openedDate + "T12:00:00",
-    };
-  });
 }
 const format = (date: string) => (date ? date.replaceAll("-", ".") : "未登録");
 
@@ -67,49 +63,70 @@ function Card({
   item,
   today,
   edit,
+  demo,
 }: {
   item: Cosmetic;
   today: string;
   edit: () => void;
+  demo: boolean;
 }) {
   const tone = status(item, today);
   const days = daysUntil(item.expirationDate, today);
   const duration = Math.max(1, daysUntil(item.expirationDate, item.openedDate));
+  const active = !["finished", "discarded"].includes(tone);
+  const hasDeadline = active && !!item.expirationDate;
+  const photo = productPhoto(item.imageUrl);
+  const StatusIcon = {
+    expired: CircleAlert,
+    soon: CalendarClock,
+    finished: CheckCheck,
+    discarded: Archive,
+    safe: Layers3,
+    unopened: Archive,
+    unset: Layers3,
+  }[tone];
   const [failed, setFailed] = useState("");
   return (
     <article className={"product " + tone}>
       <div className={"art art-" + CATEGORIES.indexOf(item.category)}>
-        {item.imageUrl && failed !== item.imageUrl ? (
+        {photo && failed !== photo ? (
           <NextImage
             unoptimized
             fill
-            src={item.imageUrl}
+            src={photo}
             alt={item.name}
-            onError={() => setFailed(item.imageUrl)}
+            onError={() => setFailed(photo)}
           />
         ) : (
-          <Artwork category={item.category} brand={item.brand} />
+          <Artwork category={item.category} />
         )}
         <span className="category">
           {item.customCategoryName || item.category}
         </span>
       </div>
       <div className="details">
-        <small>{item.brand}</small>
-        <h3>{item.name}</h3>
+        <small>{item.brand || "ブランド未登録"}</small>
+        <h3 title={item.name}>{item.name}</h3>
         <div className="condition">
           <span>
-            <i />
+            <StatusIcon size={12} aria-hidden="true" />
+            {stateOf(item) === "未開封" &&
+            (tone === "soon" || tone === "expired")
+              ? "未開封・"
+              : ""}
             {
               {
                 expired: "期限超過",
                 soon: "もうすぐ期限",
                 finished: "使い切り",
-                safe: "使用中",
+                safe: stateOf(item),
+                discarded: "処分済み",
+                unopened: "未開封",
+                unset: "使用中",
               }[tone]
             }
           </span>
-          {!item.finished && (
+          {hasDeadline && (
             <strong>
               {days < 0
                 ? -days + "日超過"
@@ -123,7 +140,7 @@ function Card({
           <i
             style={{
               width:
-                (item.finished
+                (!hasDeadline || !item.openedDate
                   ? 0
                   : Math.max(0, Math.min(100, (100 * days) / duration))) + "%",
             }}
@@ -137,26 +154,39 @@ function Card({
           ].map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd>{format(value)}</dd>
+              <dd>
+                {!value && label === "推奨使用期限"
+                  ? "期限未設定"
+                  : format(value)}
+              </dd>
             </div>
           ))}
         </dl>
         <button
           className="edit"
           onClick={edit}
-          aria-label={item.name + "を編集"}
+          aria-label={item.name + (demo ? "を手持ちにコピー" : "を編集")}
         >
-          <Pencil size={13} />
-          編集
+          {demo ? <Plus size={13} /> : <Pencil size={13} />}
+          {demo ? "手持ちにコピー" : "編集"}
         </button>
       </div>
     </article>
   );
 }
 export default function Home() {
-  const [items, setItems] = useState<Cosmetic[]>([]);
+  const [owned, setItems] = useState<Cosmetic[]>([]);
+  const [demo, setDemo] = useState(false);
+  const [stateFilter, setStateFilter] = useState("すべて");
+  const [toast, setToast] = useState("");
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(""), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
   const [ready, setReady] = useState(false);
   const [today, setToday] = useState("");
+  const items = demo && today ? demoCollection(today) : owned;
   const [theme, setTheme] = useState<ThemeName>("ピンク");
   const [categoryDays, setDays] = useState(defaults);
   const [view, setView] = useState("collection");
@@ -173,10 +203,10 @@ export default function Home() {
     setToday(now);
     try {
       const raw = localStorage.getItem(storage);
-      const data = raw ? JSON.parse(raw) : seed(now);
+      const data = raw ? JSON.parse(raw) : [];
       if (!Array.isArray(data)) throw new Error();
       setItems(data);
-      if (!raw) localStorage.setItem(storage, JSON.stringify(data));
+      setDemo(raw === null);
       const t = localStorage.getItem(themeKey) as ThemeName;
       if (t && t in THEMES) setTheme(t);
       setDays({
@@ -191,6 +221,7 @@ export default function Home() {
     return () => clearInterval(tick);
   }, []);
   function persist(next: Cosmetic[]) {
+    if (!ready) return false;
     try {
       localStorage.setItem(storage, JSON.stringify(next));
       setItems(next);
@@ -204,41 +235,46 @@ export default function Home() {
     }
   }
   function save(form: FormData) {
-    const expirationDate =
-      editing &&
-      editing.category === form.category &&
-      editing.openedDate === form.openedDate
-        ? editing.expirationDate
-        : addDays(form.openedDate, categoryDays[form.category]);
-    const next = editing
-      ? items.map((i) =>
-          i.id === editing.id
-            ? {
-                ...i,
-                ...form,
-                customCategoryName:
-                  editing.category === form.category
-                    ? editing.customCategoryName
-                    : undefined,
-                expirationDate,
-              }
-            : i,
-        )
-      : [
-          {
-            ...form,
-            expirationDate,
-            id: crypto.randomUUID(),
-            createdAt: new Date().toISOString(),
-          },
-          ...items,
-        ];
+    const expirationDate = form.expirationDate;
+    const next =
+      editing && !demo
+        ? owned.map((i) =>
+            i.id === editing.id
+              ? {
+                  ...i,
+                  ...form,
+                  customCategoryName:
+                    editing.category === form.category
+                      ? editing.customCategoryName
+                      : undefined,
+                  expirationDate,
+                }
+              : i,
+          )
+        : [
+            {
+              ...form,
+              expirationDate,
+              id: crypto.randomUUID(),
+              createdAt: new Date().toISOString(),
+            },
+            ...owned,
+          ];
     if (!persist(next)) return false;
     setEditing(undefined);
+    setDemo(false);
+    setView("collection");
+    select("all");
+    setToast(
+      editing && !demo
+        ? "変更を保存しました。"
+        : "手持ちのコスメに登録しました。",
+    );
     return true;
   }
   function select(f: Filter) {
     setFilter(f);
+    setStateFilter("すべて");
     setQuery("");
     setCategory("すべて");
   }
@@ -247,12 +283,15 @@ export default function Home() {
       (i) =>
         (filter === "all" || status(i, today) === filter) &&
         (category === "すべて" || category === i.category) &&
+        (stateFilter === "すべて" || stateOf(i) === stateFilter) &&
         (i.brand + i.name).toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) =>
       sort === "登録が新しい順"
         ? b.createdAt.localeCompare(a.createdAt)
-        : a.expirationDate.localeCompare(b.expirationDate),
+        : (a.expirationDate || "9999").localeCompare(
+            b.expirationDate || "9999",
+          ),
     );
   const palette = THEMES[theme];
   return (
@@ -300,6 +339,12 @@ export default function Home() {
           </button>
         </div>
       </header>
+      {toast && (
+        <div role="status" className="toast">
+          <CheckCheck size={16} />
+          {toast}
+        </div>
+      )}
       {error && (
         <p role="alert" className="wrap">
           {error}
@@ -313,13 +358,15 @@ export default function Home() {
             try {
               localStorage.setItem(themeKey, t);
               setTheme(t);
+              setToast("テーマカラーを変更しました。");
             } catch {
               setError("設定を保存できませんでした。");
             }
           }}
           onSaveCategoryDays={(c, days) => {
-            if (!Number.isFinite(days) || days < 0 || days > 36500) {
-              setError("期限は0〜36500日で入力してください。");
+            if (!ready) return;
+            if (!Number.isInteger(days) || days < 0 || days > 36500) {
+              setError("期限は0〜36500の整数で入力してください。");
               return;
             }
             const next = { ...categoryDays, [c]: Math.floor(days) };
@@ -328,15 +375,19 @@ export default function Home() {
               localStorage.setItem(daysKey, JSON.stringify(next));
               if (
                 persist(
-                  items.map((i) =>
-                    i.category === c
+                  owned.map((i) =>
+                    i.category === c &&
+                    i.expiryMode !== "manual" &&
+                    i.openedDate &&
+                    stateOf(i) !== "未開封"
                       ? { ...i, expirationDate: addDays(i.openedDate, next[c]) }
                       : i,
                   ),
                 )
-              )
+              ) {
                 setDays(next);
-              else if (previous === null) localStorage.removeItem(daysKey);
+                setToast("カテゴリの管理日数を保存しました。");
+              } else if (previous === null) localStorage.removeItem(daysKey);
               else localStorage.setItem(daysKey, previous);
             } catch {
               setError("設定を保存できませんでした。");
@@ -356,6 +407,28 @@ export default function Home() {
               <Artwork category="チーク" />
             </div>
           </section>
+          <div className="collection-switch">
+            <div role="group" aria-label="表示するコレクション">
+              {[
+                [false, "手持ち"],
+                [true, "デモ"],
+              ].map(([flag, label]) => (
+                <button
+                  key={String(label)}
+                  aria-pressed={demo === flag}
+                  onClick={() => {
+                    setDemo(flag === true);
+                    select("all");
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {demo && (
+              <p>架空の商品を使ったデモです。日付は本日を基準に表示します。</p>
+            )}
+          </div>
           <section className="stats" aria-label="コスメの状態で絞り込み">
             {stats.map(({ key, title, icon: Icon }) => (
               <button
@@ -419,6 +492,20 @@ export default function Home() {
                 <ChevronDown />
               </label>
               <label className="select">
+                <Layers3 />
+                <select
+                  aria-label="使用状態"
+                  value={stateFilter}
+                  onChange={(e) => setStateFilter(e.target.value)}
+                >
+                  <option value="すべて">全ステータス</option>
+                  {STATES.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+                <ChevronDown />
+              </label>
+              <label className="select">
                 <ArrowDownUp />
                 <select
                   aria-label="並び順"
@@ -435,6 +522,7 @@ export default function Home() {
               {list.map((i) => (
                 <Card
                   key={i.id}
+                  demo={demo}
                   item={i}
                   today={today}
                   edit={() => setEditing(i)}
@@ -445,12 +533,16 @@ export default function Home() {
               <div className="empty">
                 <Archive />
                 <p>
-                  {filter === "finished" && !query && category === "すべて"
-                    ? "使い切ったコスメはここに並びます。編集画面から記録できます。"
-                    : "条件に合うコスメがありません。"}
+                  {items.length
+                    ? "条件に合うコスメがありません。検索語や絞り込み条件を変更してください。"
+                    : "手持ちのコスメはまだありません。最初の1点を記録しましょう。"}
                 </p>
-                <button onClick={() => select("all")}>
-                  すべてのコスメを表示
+                <button
+                  onClick={() =>
+                    items.length ? select("all") : setEditing(null)
+                  }
+                >
+                  {items.length ? "検索・絞り込みを解除" : "コスメを登録"}
                 </button>
               </div>
             )}
@@ -459,6 +551,8 @@ export default function Home() {
       )}
       {editing !== undefined && (
         <Editor
+          key={editing?.id ?? "new"}
+          copying={demo && !!editing}
           item={editing}
           categoryDays={categoryDays}
           close={() => setEditing(undefined)}
@@ -472,8 +566,10 @@ export default function Home() {
                   "」を削除しますか？この操作は取り消せません。",
               ) &&
               persist(items.filter((i) => i.id !== editing.id))
-            )
+            ) {
               setEditing(undefined);
+              setToast("コスメを削除しました。");
+            }
           }}
         />
       )}
